@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A股四维扫描 · 本地运行指南</title>
+<style>
+:root{
+  --bg:#f3f6fb; --card:#ffffff; --text:#16232f; --muted:#5f7085;
+  --line:#e4eaf2; --accent:#0f9d76; --accent2:#2563eb;
+  --code:#0b1220; --code-text:#dbe7f5;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",
+  "Segoe UI",sans-serif;line-height:1.8;-webkit-font-smoothing:antialiased}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+.progress{position:fixed;top:0;left:0;height:3px;width:0;z-index:100;
+  background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.hero{position:relative;overflow:hidden;background:#0b1220;color:#eaf2ff;
+  padding:58px 24px 44px;border-bottom:1px solid #16233a}
+.hero::before{content:"";position:absolute;width:520px;height:520px;
+  right:-140px;top:-240px;border-radius:50%;
+  background:radial-gradient(circle,rgba(15,157,118,.38),transparent 65%)}
+.hero::after{content:"";position:absolute;width:420px;height:420px;
+  left:-120px;bottom:-260px;border-radius:50%;
+  background:radial-gradient(circle,rgba(37,99,235,.30),transparent 65%)}
+.hero-inner{position:relative;max-width:1180px;margin:0 auto;z-index:1}
+.eyebrow{font-size:12px;letter-spacing:3px;color:#5eead4;font-weight:700;
+  margin-bottom:14px}
+.hero h1{font-size:38px;line-height:1.25;margin:0 0 12px;letter-spacing:.5px}
+.hero h1 span{color:#5eead4}
+.hero .sub{margin:0;color:#9fb0c8;font-size:15px;max-width:720px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 22px}
+.chips span{font-size:12px;color:#c9d7ea;background:rgba(255,255,255,.07);
+  border:1px solid rgba(255,255,255,.13);padding:5px 11px;border-radius:999px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:9px 16px;
+  border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;
+  border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);
+  color:#eaf2ff;transition:.18s}
+.btn:hover{background:rgba(255,255,255,.12);text-decoration:none}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#04140f}
+.btn.primary:hover{background:#14b98b}
+.layout{max-width:1180px;margin:0 auto;padding:30px 24px 80px;
+  display:grid;grid-template-columns:250px minmax(0,1fr);gap:30px}
+.sidebar{position:sticky;top:22px;align-self:start;max-height:calc(100vh - 44px);
+  overflow:auto;background:var(--card);border:1px solid var(--line);
+  border-radius:16px;padding:18px 14px}
+.toc-head{font-size:12px;font-weight:700;letter-spacing:2px;color:var(--muted);
+  padding:0 10px 10px;border-bottom:1px solid var(--line);margin-bottom:10px}
+#toc ul{list-style:none;margin:0;padding:0}
+#toc li{margin:1px 0}
+#toc a{display:block;padding:7px 10px;border-radius:8px;font-size:13px;
+  color:#53657a;border-left:2px solid transparent;transition:.15s}
+#toc a:hover{background:#f1f6fb;color:var(--text);text-decoration:none}
+#toc a.active{background:#e8f7f2;color:#087a5b;border-left-color:var(--accent);
+  font-weight:600}
+.sidebar-foot{margin-top:14px;padding:14px 10px 2px;border-top:1px solid var(--line);
+  font-size:11px;color:var(--muted);line-height:1.6}
+.content{min-width:0}
+.doc{background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:44px 52px;box-shadow:0 12px 40px rgba(23,42,68,.06)}
+.doc > p:first-child{font-size:16px;color:#45566b}
+.doc h2{font-size:23px;margin:46px 0 14px;padding-top:26px;
+  border-top:1px solid var(--line);letter-spacing:.3px}
+.doc h2:first-of-type{margin-top:8px;padding-top:0;border-top:0}
+.doc h3{font-size:17px;margin:28px 0 10px;color:#213246}
+.doc p{margin:12px 0;color:#35465a}
+.doc ul,.doc ol{margin:12px 0;padding-left:24px;color:#35465a}
+.doc li{margin:5px 0}
+.doc strong{color:#16232f}
+.doc hr{border:0;border-top:1px dashed #d9e2ee;margin:34px 0}
+.doc code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:.88em;background:#eef3f9;color:#0b6b52;padding:2px 6px;border-radius:5px}
+.doc pre{position:relative;background:var(--code);color:var(--code-text);
+  border-radius:12px;padding:18px 20px;overflow:auto;margin:16px 0;
+  font-size:13px;line-height:1.7;border:1px solid #1a2a44}
+.doc pre code{background:none;color:inherit;padding:0;font-size:13px}
+.copy-btn{position:absolute;top:8px;right:8px;font-size:11px;padding:4px 9px;
+  border-radius:6px;border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.08);color:#c9d7ea;cursor:pointer;opacity:0;
+  transition:.18s}
+.doc pre:hover .copy-btn{opacity:1}
+.copy-btn:hover{background:rgba(255,255,255,.16)}
+.table-wrap{width:100%;overflow-x:auto;margin:16px 0}
+.doc table{width:100%;border-collapse:collapse;font-size:14px;min-width:520px}
+.doc th{background:#f1f5fa;color:#31465e;text-align:left;font-weight:600;
+  padding:10px 13px;border-bottom:2px solid #dbe4ef;white-space:nowrap}
+.doc td{padding:10px 13px;border-bottom:1px solid #e9eff7;color:#3a4b5f;
+  vertical-align:top}
+.doc tbody tr:nth-child(even){background:#fafcff}
+.doc tbody tr:hover{background:#f3f8ff}
+.doc blockquote{margin:16px 0;padding:12px 18px;background:#f6faf8;
+  border-left:3px solid var(--accent);color:#42566b;border-radius:0 8px 8px 0}
+.doc-foot{margin-top:26px;color:var(--muted);font-size:12px;text-align:center}
+.toc-toggle{display:none}
+@media(max-width:980px){
+  .hero{padding:42px 18px 34px}
+  .hero h1{font-size:30px}
+  .layout{grid-template-columns:1fr;padding:18px 14px 76px;gap:16px}
+  .sidebar{position:fixed;top:0;left:0;bottom:0;width:284px;z-index:80;
+    border-radius:0;border:0;border-right:1px solid var(--line);
+    transform:translateX(-104%);transition:transform .22s ease;
+    max-height:100vh;padding:22px 16px}
+  .sidebar.open{transform:none;box-shadow:0 0 60px rgba(10,20,40,.25)}
+  .toc-toggle{display:flex;align-items:center;justify-content:center;
+    position:fixed;right:16px;bottom:16px;z-index:90;width:56px;height:56px;
+    border-radius:50%;border:0;background:#0b1220;color:#fff;font-size:12px;
+    font-weight:600;cursor:pointer;box-shadow:0 8px 24px rgba(10,20,40,.3)}
+  .doc{padding:26px 20px;border-radius:14px}
+  .doc h2{font-size:20px}
+  .doc table{font-size:13px}
+}
+@media print{
+  body{background:#fff}
+  .hero{background:#fff;color:#000;padding:0 0 18px;border-bottom:1px solid #ddd}
+  .hero::before,.hero::after{display:none}
+  .hero h1 span{color:#000}
+  .hero .sub{color:#444}
+  .chips span{color:#333;background:#f3f3f3;border-color:#ddd}
+  .actions,.sidebar,.toc-toggle,.progress,.copy-btn{display:none!important}
+  .layout{display:block;max-width:none;padding:0}
+  .doc{box-shadow:none;border:0;border-radius:0;padding:0}
+  .doc h2{page-break-after:avoid}
+  .doc pre,.doc table{page-break-inside:avoid}
+  a{color:#000;text-decoration:none}
+}
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="eyebrow">LOCAL RUN GUIDE</div>
+    <h1>A股四维扫描<br><span>本地运行指南</span></h1>
+    <p class="sub">从环境准备、依赖安装，到盘中每 30 分钟自动刷新。一套可以在自己电脑上长期运行的量化扫描流程。</p>
+    <div class="chips">
+      <span>Python 3.9+</span><span>pandas · numpy</span>
+      <span>通达信可选</span><span>更新于 2026-12-02</span>
+    </div>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/JerryWuJinMei/Stock-Analysis" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a class="btn" href="LOCAL_RUN.md" download>下载 Markdown</a>
+      <button class="btn" onclick="window.print()">打印 / 存 PDF</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="toc-head">目录</div>
+    <nav id="toc"><ul><li><a href="#0-五分钟快速开始">0. 五分钟快速开始</a></li><li><a href="#1-环境要求">1. 环境要求</a></li><li><a href="#2-获取代码">2. 获取代码</a></li><li><a href="#3-安装依赖">3. 安装依赖</a></li><li><a href="#4-可选接入通达信数据">4. 可选：接入通达信数据</a></li><li><a href="#5-运行一次扫描">5. 运行一次扫描</a></li><li><a href="#6-输出文件">6. 输出文件</a></li><li><a href="#7-盘中每-30-分钟自动刷新">7. 盘中每 30 分钟自动刷新</a></li><li><a href="#8-参数调整configpy">8. 参数调整（config.py）</a></li><li><a href="#9-常见问题">9. 常见问题</a></li><li><a href="#10-数据口径">10. 数据口径</a></li><li><a href="#11-目录说明">11. 目录说明</a></li><li><a href="#12-风险声明">12. 风险声明</a></li></ul></nav>
+    <div class="sidebar-foot">A股四维扫描<br><span>v1.0 · 2026-12</span></div>
+  </aside>
+  <main class="content">
+    <article class="doc"><p>面向把代码放到自己电脑上运行的场景。整套系统只依赖 Python
+和两个第三方库，数据源以公开行情接口为主，通达信为可选项。</p>
+<hr />
+<h2 id="0-五分钟快速开始">0. 五分钟快速开始</h2>
+<p>macOS / Linux：</p>
+<pre class="bash"><code>git clone https://github.com/JerryWuJinMei/Stock-Analysis.git
+cd Stock-Analysis/ashare
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install pandas numpy
+python3 scan.py --top 25</code></pre>
+<p>Windows（PowerShell）：</p>
+<pre class="powershell"><code>git clone https://github.com/JerryWuJinMei/Stock-Analysis.git
+cd Stock-Analysis\ashare
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install pandas numpy
+python scan.py --top 25</code></pre>
+<p>运行完成后打开：</p>
+<pre><code>ashare/output/YYYYMMDD/report.html</code></pre>
+<hr />
+<h2 id="1-环境要求">1. 环境要求</h2>
+<table>
+<thead>
+<tr class="header">
+<th>项目</th>
+<th>要求</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Python</td>
+<td>3.9 及以上，推荐 3.10–3.12</td>
+</tr>
+<tr class="even">
+<td>依赖</td>
+<td><code>pandas</code>、<code>numpy</code>（其余全部是标准库）</td>
+</tr>
+<tr class="odd">
+<td>网络</td>
+<td>能访问新浪财经、腾讯行情、东方财富</td>
+</tr>
+<tr class="even">
+<td>操作系统</td>
+<td>Windows / macOS / Linux</td>
+</tr>
+<tr class="odd">
+<td>时区</td>
+<td>建议设为 <code>Asia/Shanghai</code></td>
+</tr>
+</tbody>
+</table>
+<p>时区很重要：盘中量比折算、报告日期都按本机时间计算。如果本机不在东八区，建议：</p>
+<pre class="bash"><code># macOS / Linux 临时指定
+TZ=Asia/Shanghai python3 scan.py --top 25</code></pre>
+<p>Windows 建议直接在系统设置里把时区改为「北京」。</p>
+<hr />
+<h2 id="2-获取代码">2. 获取代码</h2>
+<h3 id="方式一git-克隆推荐">方式一：Git 克隆（推荐）</h3>
+<pre class="bash"><code>git clone https://github.com/JerryWuJinMei/Stock-Analysis.git</code></pre>
+<p>后续更新：</p>
+<pre class="bash"><code>cd Stock-Analysis
+git pull</code></pre>
+<h3 id="方式二zip">方式二：ZIP</h3>
+<p>GitHub 仓库页 → <code>Code</code> →
+<code>Download ZIP</code>，解压即可。</p>
+<p>解压后的目录结构：</p>
+<pre><code>Stock-Analysis/
+├── README.md
+└── ashare/
+    ├── scan.py                 # 主流程
+    ├── factors.py              # 四维因子与硬门槛
+    ├── free_data.py            # 免费数据源
+    ├── tdx_data.py             # 通达信数据
+    ├── mcp_client.py           # 通达信 MCP 客户端
+    ├── config.py               # 参数与权重
+    └── intraday_scheduler.py   # 盘中定时刷新</code></pre>
+<p><code>cache/</code>、<code>output/</code>、<code>logs/</code>
+是运行时目录，已被 <code>.gitignore</code>
+忽略，首次运行会自动创建。</p>
+<hr />
+<h2 id="3-安装依赖">3. 安装依赖</h2>
+<p>建议使用虚拟环境，避免污染系统 Python。</p>
+<h3 id="macos--linux">macOS / Linux</h3>
+<pre class="bash"><code>cd Stock-Analysis/ashare
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install pandas numpy</code></pre>
+<h3 id="windows-powershell">Windows PowerShell</h3>
+<pre class="powershell"><code>cd Stock-Analysis\ashare
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install pandas numpy</code></pre>
+<p>如果 PowerShell 提示禁止运行脚本：</p>
+<pre class="powershell"><code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code></pre>
+<h3 id="验证">验证</h3>
+<pre class="bash"><code>python -c &quot;import pandas, numpy; print(pandas.__version__, numpy.__version__)&quot;</code></pre>
+<hr />
+<h2 id="4-可选接入通达信数据">4. 可选：接入通达信数据</h2>
+<p>不配置也能完整运行。程序默认走免费数据通道；配置后优先使用通达信的全市场主力资金，资金口径更完整。</p>
+<p>需要两个环境变量：</p>
+<table>
+<thead>
+<tr class="header">
+<th>变量</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>TDX_MCP_URL</code></td>
+<td>MCP 地址，默认
+<code>https://txmcp.tdx.com.cn:3001/traemcp</code></td>
+</tr>
+<tr class="even">
+<td><code>TDX_AUTH_TOKEN</code></td>
+<td>通达信授权 token</td>
+</tr>
+</tbody>
+</table>
+<h3 id="设置方式">设置方式</h3>
+<p>macOS / Linux（当前终端生效）：</p>
+<pre class="bash"><code>export TDX_AUTH_TOKEN=&quot;你的token&quot;
+python3 scan.py --top 25</code></pre>
+<p>Windows PowerShell：</p>
+<pre class="powershell"><code>$env:TDX_AUTH_TOKEN=&quot;你的token&quot;
+python scan.py --top 25</code></pre>
+<p>Windows CMD：</p>
+<pre class="bat"><code>set TDX_AUTH_TOKEN=你的token
+python scan.py --top 25</code></pre>
+<p>长期生效请写入 shell
+配置文件（<code>~/.zshrc</code>、<code>~/.bashrc</code>）或系统环境变量。</p>
+<h3 id="额度与降级">额度与降级</h3>
+<ul>
+<li>通达信调用有额度限制。额度不足时日志会提示，程序会自动切到新浪资金流，不会中断。</li>
+<li>免费通道建议扫描间隔不低于 10 分钟，避免触发接口限流。</li>
+</ul>
+<hr />
+<h2 id="5-运行一次扫描">5. 运行一次扫描</h2>
+<pre class="bash"><code>cd Stock-Analysis/ashare
+python3 scan.py --top 25</code></pre>
+<h3 id="命令行参数">命令行参数</h3>
+<table>
+<thead>
+<tr class="header">
+<th>参数</th>
+<th>默认</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>--top</code></td>
+<td>25</td>
+<td>报告展示的榜单数量</td>
+</tr>
+<tr class="even">
+<td><code>--workers</code></td>
+<td>8</td>
+<td>并发线程数；网络不稳定时调低到 4</td>
+</tr>
+<tr class="odd">
+<td><code>--outdir</code></td>
+<td><code>output/YYYYMMDD</code></td>
+<td>自定义输出目录</td>
+</tr>
+</tbody>
+</table>
+<p>示例：</p>
+<pre class="bash"><code>python3 scan.py --top 30 --workers 4</code></pre>
+<h3 id="控制台输出">控制台输出</h3>
+<p>正常会经过六个阶段：</p>
+<pre><code>[1/6] 全市场快照与指数
+[2/6] 主力资金
+[3/6] 行业景气与成分映射
+[4/6] 拉取候选股日线并计算技术因子
+[5/6] 四维打分与交叉研判
+[5.5/6] 基本面与龙虎榜
+[6/6] 输出报告</code></pre>
+<p>最后打印市场状态和前 10 名，单轮通常 10–20 秒。</p>
+<hr />
+<h2 id="6-输出文件">6. 输出文件</h2>
+<table>
+<thead>
+<tr class="header">
+<th>文件</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>output/YYYYMMDD/report.html</code></td>
+<td>可视化报告</td>
+</tr>
+<tr class="even">
+<td><code>output/YYYYMMDD/picks.csv</code></td>
+<td>全量入榜明细，UTF-8 BOM，可直接用 Excel 打开</td>
+</tr>
+<tr class="odd">
+<td><code>output/YYYYMMDD/scan.json</code></td>
+<td>结构化结果，便于二次开发</td>
+</tr>
+<tr class="even">
+<td><code>output/latest.html</code></td>
+<td>最新一次报告副本，路径固定</td>
+</tr>
+</tbody>
+</table>
+<p>打开报告：</p>
+<pre class="bash"><code># macOS
+open output/20261202/report.html
+
+# Windows
+start output\20261202\report.html
+
+# Linux
+xdg-open output/20261202/report.html</code></pre>
+<p>报告包含：指数与市场状态、强势行业、四维散点、核心榜单、基本面画像、龙虎榜资金
+TOP、重点标的解读、方法与口径。</p>
+<hr />
+<h2 id="7-盘中每-30-分钟自动刷新">7. 盘中每 30 分钟自动刷新</h2>
+<h3 id="常驻运行">常驻运行</h3>
+<pre class="bash"><code>cd Stock-Analysis/ashare
+python3 intraday_scheduler.py</code></pre>
+<p>固定时点：</p>
+<pre><code>09:35 / 10:05 / 10:35 / 11:05
+13:05 / 13:35 / 14:05 / 14:35 / 15:05</code></pre>
+<ul>
+<li>周末自动跳过。</li>
+<li>每个时点会用上证指数快照日期判断是否开市，休市日跳过。</li>
+<li>15:05 之后自动等待下一个工作日，不需要每天重启。</li>
+<li>启动时如果正处于交易时段，会立即补跑一次。</li>
+</ul>
+<h3 id="其他参数">其他参数</h3>
+<pre class="bash"><code>python3 intraday_scheduler.py --no-now   # 启动时不立即跑
+python3 intraday_scheduler.py --once     # 立即跑一次后退出</code></pre>
+<h3 id="后台常驻">后台常驻</h3>
+<p>macOS / Linux：</p>
+<pre class="bash"><code>nohup python3 intraday_scheduler.py &gt; logs/scheduler.out 2&gt;&amp;1 &amp;</code></pre>
+<p>停止：</p>
+<pre class="bash"><code>pkill -f intraday_scheduler.py</code></pre>
+<p>Windows：保持一个终端窗口运行即可；如果希望开机自启，可在「任务计划程序」中创建任务，操作为
+<code>python.exe</code>，参数
+<code>intraday_scheduler.py</code>，起始目录设为
+<code>...\ashare</code>。</p>
+<h3 id="日志">日志</h3>
+<pre><code>logs/intraday.log</code></pre>
+<p>每轮会记录开始时间、耗时、返回码和前几名摘要。</p>
+<h3 id="用-cron-代替常驻可选">用 cron 代替常驻（可选）</h3>
+<p>如果只想在固定时点各跑一次，可以不常驻，改用系统定时任务：</p>
+<pre class="cron"><code>35 9 * * 1-5 cd /path/to/Stock-Analysis/ashare &amp;&amp; /usr/bin/python3 scan.py --top 25 &gt;&gt; logs/scan.log 2&gt;&amp;1
+5 10 * * 1-5 cd /path/to/Stock-Analysis/ashare &amp;&amp; /usr/bin/python3 scan.py --top 25 &gt;&gt; logs/scan.log 2&gt;&amp;1</code></pre>
+<p>注意：cron 的时区取决于系统时区，务必确认是
+<code>Asia/Shanghai</code>。</p>
+<hr />
+<h2 id="8-参数调整configpy">8. 参数调整（config.py）</h2>
+<p>所有核心参数都在
+<code>ashare/config.py</code>，改完直接重跑即可，不需要改代码。</p>
+<h3 id="四维权重">四维权重</h3>
+<pre class="python"><code>&quot;weights&quot;: {
+    &quot;industry&quot;: 0.18,
+    &quot;capital&quot;: 0.30,
+    &quot;position&quot;: 0.20,
+    &quot;ignition&quot;: 0.32,
+}</code></pre>
+<p>四项合计必须为 1.0。偏短线可提高 <code>ignition</code>；偏稳健可提高
+<code>position</code> 或 <code>industry</code>。</p>
+<h3 id="基本面加减分">基本面加减分</h3>
+<pre class="python"><code>&quot;fundamentals&quot;: {
+    &quot;enable&quot;: True,
+    &quot;bonus&quot;: {&quot;A&quot;: 5.0, &quot;B&quot;: 1.5, &quot;C&quot;: 0.0, &quot;D&quot;: -2.0},
+}</code></pre>
+<ul>
+<li>设为 <code>"enable": False</code> 可完全关闭基本面调整。</li>
+<li>想更看重质量：提高 A，或把 D 调得更负。</li>
+<li>想弱化基本面：把 A/B/D 都调小。</li>
+</ul>
+<h3 id="股票池门槛">股票池门槛</h3>
+<pre class="python"><code>&quot;universe&quot;: {
+    &quot;min_price&quot;: 3.0,
+    &quot;min_free_mcap&quot;: 1.0e9,
+    &quot;min_turnover&quot;: 1.5,
+    &quot;max_turnover&quot;: 25.0,
+    &quot;min_listed_days&quot;: 60,
+    &quot;min_volume_ratio&quot;: 1.0,
+    &quot;min_chg&quot;: 0.5,
+    &quot;max_chg_main&quot;: 8.5,
+    &quot;max_chg_gem&quot;: 13.0,
+}</code></pre>
+<ul>
+<li>想排除小市值：提高 <code>min_free_mcap</code>。</li>
+<li>想避免追高：降低 <code>max_chg_main</code>。</li>
+<li>想放宽换手：调整 <code>max_turnover</code>。</li>
+</ul>
+<h3 id="位置与启动上限">位置与启动上限</h3>
+<pre class="python"><code>&quot;scan&quot;: {
+    &quot;max_pct60&quot;: 0.88,
+    &quot;max_dist_ma60&quot;: 0.15,
+    &quot;max_ret20&quot;: 0.35,
+}</code></pre>
+<h3 id="输出">输出</h3>
+<pre class="python"><code>&quot;output&quot;: {
+    &quot;top_n&quot;: 25,
+    &quot;min_ignition&quot;: 50,
+}</code></pre>
+<p><code>min_ignition</code>
+是启动分下限。调高会更偏向“已经动起来”的票，调低会纳入更多潜伏型。</p>
+<hr />
+<h2 id="9-常见问题">9. 常见问题</h2>
+<p><strong>Q1：扫描结果为空或只有几十只？</strong></p>
+<p>先检查网络是否能访问新浪/腾讯/东财；免费接口在短时间内频繁请求会被限流，等待
+10 分钟后重试。也可以用 <code>--workers 4</code> 降低并发。</p>
+<p><strong>Q2：日志提示「通达信不可用 / quota」怎么办？</strong></p>
+<p>不用处理。程序会自动切到免费数据通道，只是主力资金口径略有差异。等额度恢复后会自动优先使用通达信。</p>
+<p><strong>Q3：龙虎榜为什么不是今天的？</strong></p>
+<p>龙虎榜由交易所盘后发布，盘中只能看到上一交易日。想看当天榜单，请在
+18:30 之后手动跑一次：</p>
+<pre class="bash"><code>python3 scan.py --top 25</code></pre>
+<p><strong>Q4：基本面显示「—」或评级为 C？</strong></p>
+<p>说明该股票在东方财富最新报告期缺少对应字段，或 PE
+为负。程序不会编造数据，缺失就显示「—」。</p>
+<p><strong>Q5：Windows 下中文乱码？</strong></p>
+<p>报告本身是 UTF-8；CSV 带 BOM，Excel 可直接打开。终端乱码可执行
+<code>chcp 65001</code>。</p>
+<p><strong>Q6：Python 3.8 报 <code>zoneinfo</code> 错误？</strong></p>
+<p>升级到 Python 3.9+。无法升级时安装：</p>
+<pre class="bash"><code>pip install backports.zoneinfo</code></pre>
+<p><strong>Q7：报告时间和当前时间对不上？</strong></p>
+<p>检查系统时区是否为
+<code>Asia/Shanghai</code>。非东八区会导致日期、量比折算出现偏差。</p>
+<p><strong>Q8：能否在收盘后跑？</strong></p>
+<p>可以，而且更稳定。收盘后数据是最终值，不受尾盘波动影响。</p>
+<hr />
+<h2 id="10-数据口径">10. 数据口径</h2>
+<table>
+<thead>
+<tr class="header">
+<th>数据</th>
+<th>来源</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>实时行情</td>
+<td>新浪 / 腾讯</td>
+<td>全市场快照与日线</td>
+</tr>
+<tr class="even">
+<td>主力资金</td>
+<td>通达信优先，新浪回退</td>
+<td>通达信额度不足时自动降级</td>
+</tr>
+<tr class="odd">
+<td>行业</td>
+<td>腾讯申万二级 + 东财</td>
+<td>行业涨幅、资金、广度</td>
+</tr>
+<tr class="even">
+<td>基本面</td>
+<td>东方财富</td>
+<td>PE/PB/ROE/营收与净利同比，最新报告期</td>
+</tr>
+<tr class="odd">
+<td>龙虎榜</td>
+<td>东方财富</td>
+<td>最近一个有数据的交易日，盘后更新</td>
+</tr>
+</tbody>
+</table>
+<p>评分结构：</p>
+<pre><code>综合分 = 行业 × 18% + 资金 × 30% + 位置 × 20% + 启动 × 32% + 基本面加减分</code></pre>
+<p>基本面只调整综合分与排名，不改变四维明细。</p>
+<hr />
+<h2 id="11-目录说明">11. 目录说明</h2>
+<pre><code>ashare/
+├── cache/        # 行业映射、基本面缓存（自动生成，已忽略）
+├── logs/         # 调度器日志（自动生成，已忽略）
+├── output/       # 每日报告与 CSV（自动生成，已忽略）
+├── config.py
+├── factors.py
+├── free_data.py
+├── intraday_scheduler.py
+├── mcp_client.py
+├── scan.py
+└── tdx_data.py</code></pre>
+<hr />
+<h2 id="12-风险声明">12. 风险声明</h2>
+<p>本工具是量化初筛，不是投资建议。四维评分与基本面加减分只用于缩小范围和排序，不保证上涨。盘中数据为实时快照，尾盘可能变化；请结合仓位管理、止损纪律和自身风险承受能力使用。</p>
+</article>
+    <footer class="doc-foot">本指南随代码仓库更新。量化初筛不构成投资建议。</footer>
+  </main>
+</div>
+
+<button class="toc-toggle" id="tocToggle">目录</button>
+
+<script>
+(function(){
+  var bar = document.getElementById('progress');
+  window.addEventListener('scroll', function(){
+    var el = document.documentElement;
+    var max = el.scrollHeight - el.clientHeight;
+    bar.style.width = (max > 0 ? (el.scrollTop / max * 100) : 0) + '%';
+  });
+
+  document.querySelectorAll('.doc pre').forEach(function(pre){
+    var btn = document.createElement('button');
+    btn.className = 'copy-btn';
+    btn.textContent = '复制';
+    btn.addEventListener('click', function(){
+      var text = pre.innerText;
+      function done(){ btn.textContent = '已复制'; setTimeout(function(){ btn.textContent = '复制'; }, 1200); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
+      } else { fallback(); }
+      function fallback(){
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch(e) {}
+        document.body.removeChild(ta);
+      }
+    });
+    pre.appendChild(btn);
+  });
+
+  document.querySelectorAll('.doc table').forEach(function(t){
+    var w = document.createElement('div');
+    w.className = 'table-wrap';
+    t.parentNode.insertBefore(w, t);
+    w.appendChild(t);
+  });
+
+  var links = Array.prototype.slice.call(document.querySelectorAll('#toc a'));
+  var heads = links.map(function(a){
+    return document.getElementById(a.getAttribute('href').slice(1));
+  }).filter(Boolean);
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(e){
+        if (e.isIntersecting) {
+          links.forEach(function(a){
+            a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id);
+          });
+        }
+      });
+    }, { rootMargin: '-12% 0px -72% 0px' });
+    heads.forEach(function(h){ io.observe(h); });
+  }
+
+  var sidebar = document.getElementById('sidebar');
+  document.getElementById('tocToggle').addEventListener('click', function(){
+    sidebar.classList.toggle('open');
+  });
+  links.forEach(function(a){
+    a.addEventListener('click', function(){ sidebar.classList.remove('open'); });
+  });
+})();
+</script>
+</body>
+</html>
