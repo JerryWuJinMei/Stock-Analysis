@@ -725,7 +725,7 @@ svg text{{fill:var(--muted);font-size:11px}}
     <thead><tr><th>股票</th><th>评级</th><th>PE</th><th>PB</th><th>ROE</th>
     <th>营收同比</th><th>净利同比</th><th>毛利率</th></tr></thead>
     <tbody>{fund_rows}</tbody></table></div>
-    <div class="foot">PE 为动态市盈率；评级参与综合分加减（A +3 / B +1.5 / C 0 / D −5），不改四维明细。数据来自东方财富最新报告期。</div>
+    <div class="foot">PE 为动态市盈率；评级参与综合分加减（A +5 / B +1.5 / C 0 / D −5），不改四维明细。数据来自东方财富最新报告期。</div>
   </div>
   <div class="panel"><h2>龙虎榜资金 TOP 10{(' · ' + esc(lhb_date)) if lhb_date else ''}</h2>{lhb_rows}
     <div class="foot">龙虎榜为最近交易日盘后数据；盘中当日榜单尚未发布时显示上一交易日。
@@ -750,7 +750,7 @@ svg text{{fill:var(--muted);font-size:11px}}
 <b>基本面评级</b>：A＝ROE≥15% 且净利增速≥15% 且 0&lt;PE≤50；
 B＝ROE≥8% 且净利正增长 且 0&lt;PE≤80；
 D＝亏损或净利下滑≥30%；其余为 C。<br>
-<b>综合分</b>：四维加权分 + 基本面加减分；A +3.0、B +1.5、C 0、D −5.0，
+<b>综合分</b>：四维加权分 + 基本面加减分；A +5.0、B +1.5、C 0、D −5.0，
 可在 config.py 的 <code>fundamentals.bonus</code> 调整或关闭。<br>
 <b>说明</b>：本报告为量化初筛结果，不构成投资建议；盘中数据为实时快照，收盘后复跑更稳定。
 </div></div>
