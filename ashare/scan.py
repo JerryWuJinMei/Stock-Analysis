@@ -268,6 +268,34 @@ def run(args):
     top = scored[:top_n]
     print(f"  四维共振（4 项≥60）{sum(1 for s in scored if s['resonance']==4)} 只")
 
+    print("[5.5/6] 基本面与龙虎榜 ...")
+    fund_map = {}
+    try:
+        fund_map = fd.eastmoney_fundamentals([s["code"] for s in scored])
+        print(f"  基本面覆盖 {len(fund_map)} 只")
+    except Exception as exc:
+        print(f"  基本面不可用：{exc}")
+    lhb_date, lhb_map = "", {}
+    try:
+        lhb_date, lhb_map = fd.eastmoney_dragon_tiger()
+        print(f"  龙虎榜 {lhb_date or '无数据'}，{len(lhb_map)} 只")
+    except Exception as exc:
+        print(f"  龙虎榜不可用：{exc}")
+
+    for s in scored:
+        f = fund_map.get(s["code"])
+        if not f:
+            f = {"pe": s.get("pe") or None, "pb": s.get("pb") or None}
+        s["fund"] = f
+        s["fund_grade"], s["fund_tags"] = classify_fund(f)
+        s["lhb"] = lhb_map.get(s["code"])
+
+    lhb_top = sorted(lhb_map.values(), key=lambda x: x["net_buy"], reverse=True)[:10]
+    pick_codes = {s["code"] for s in top}
+    for x in lhb_top:
+        x["picked"] = x["code"] in pick_codes
+    print(f"  入榜标的上龙虎榜 {sum(1 for s in scored if s['lhb'])} 只")
+
     print("[6/6] 输出报告 ...")
     outdir = args.outdir or os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                          "output", now.strftime("%Y%m%d"))
@@ -279,11 +307,16 @@ def run(args):
             "universe": len(universe), "filtered": len(filtered),
             "candidates": len(candidates), "scored": len(scored),
             "resonance": sum(1 for s in scored if s["resonance"] == 4),
+            "lhb_count": sum(1 for s in scored if s.get("lhb")),
+            "fund_ab": sum(1 for s in scored if s["fund_grade"] in ("A", "B")),
+            "fund_coverage": len(fund_map),
             "elapsed_sec": round(time.time() - t_start, 1),
         },
         "top_industries": sorted(industry_stats.values(),
                                  key=lambda x: x["chg"], reverse=True)[:15],
         "concepts": concepts[:15],
+        "lhb_date": lhb_date,
+        "lhb_top": lhb_top,
         "picks": scored,
     }
     with open(os.path.join(outdir, "scan.json"), "w", encoding="utf-8") as f:
@@ -312,6 +345,49 @@ def run(args):
     return 0
 
 
+def _txt(v, nd=1, suffix=""):
+    return "—" if v is None else f"{v:.{nd}f}{suffix}"
+
+
+def classify_fund(f):
+    """基本面评级：仅作校验，不参与四维评分。"""
+    pe, pb, roe = f.get("pe"), f.get("pb"), f.get("roe")
+    rev, profit = f.get("rev_yoy"), f.get("profit_yoy")
+    tags = []
+    if pe is None:
+        tags.append("PE缺失")
+    elif pe <= 0:
+        tags.append("亏损")
+    elif pe >= 80:
+        tags.append("高估值")
+    elif pe <= 20:
+        tags.append("低估值")
+    if roe is not None:
+        if roe >= 15:
+            tags.append("高ROE")
+        elif roe < 0:
+            tags.append("ROE为负")
+    if rev is not None and profit is not None:
+        if rev >= 20 and profit >= 20:
+            tags.append("高成长")
+        elif profit <= -30:
+            tags.append("业绩大幅下滑")
+    if pb is not None and pb >= 10:
+        tags.append("PB偏高")
+
+    if pe is not None and pe <= 0:
+        grade = "D"
+    elif (roe or 0) >= 15 and (profit or 0) >= 15 and pe and 0 < pe <= 50:
+        grade = "A"
+    elif (roe or 0) >= 8 and (profit or 0) >= 0 and pe and pe > 0:
+        grade = "B"
+    elif profit is not None and profit <= -30:
+        grade = "D"
+    else:
+        grade = "C"
+    return grade, tags
+
+
 def write_csv(rows, path):
     cols = [
         ("排名", lambda i, s: i + 1),
@@ -329,6 +405,18 @@ def write_csv(rows, path):
         ("量比", lambda i, s: f"{s['volume_ratio']:.2f}"),
         ("换手率%", lambda i, s: f"{s['turnover']:.2f}"),
         ("自由流通市值(亿)", lambda i, s: f"{s['free_mcap']/1e8:.1f}"),
+        ("PE(动)", lambda i, s: _txt(s["fund"].get("pe"), 1)),
+        ("PB", lambda i, s: _txt(s["fund"].get("pb"), 2)),
+        ("ROE%", lambda i, s: _txt(s["fund"].get("roe"), 1)),
+        ("营收同比%", lambda i, s: _txt(s["fund"].get("rev_yoy"), 1)),
+        ("净利同比%", lambda i, s: _txt(s["fund"].get("profit_yoy"), 1)),
+        ("毛利率%", lambda i, s: _txt(s["fund"].get("gross_margin"), 1)),
+        ("总市值(亿)", lambda i, s: (_txt((s["fund"].get("mktcap") or 0) / 1e8, 0)
+                                    if s["fund"].get("mktcap") else "—")),
+        ("基本面评级", lambda i, s: s["fund_grade"]),
+        ("基本面标签", lambda i, s: "、".join(s["fund_tags"])),
+        ("龙虎榜净买(亿)", lambda i, s: _txt(s["lhb"]["net_buy"] / 1e8, 2) if s.get("lhb") else "—"),
+        ("龙虎榜原因", lambda i, s: s["lhb"]["reason"] if s.get("lhb") else ""),
         ("60日分位%", lambda i, s: f"{s['tech']['pct60']*100:.0f}"),
         ("距60日高点%", lambda i, s: f"{s['tech']['dist60high']*100:.1f}"),
         ("20日涨幅%", lambda i, s: f"{s['tech']['ret20']*100:.1f}"),
@@ -382,6 +470,21 @@ def render_html(payload, top, cfg):
     rows = ""
     for i, s in enumerate(top, 1):
         sc = s["scores"]
+        f = s.get("fund") or {}
+        pe = f.get("pe")
+        pe_txt = "亏损" if (pe is not None and pe <= 0) else _txt(pe, 1)
+        fund_html = (f'<b class="g{esc(s["fund_grade"])}">{esc(s["fund_grade"])}</b>'
+                     f'<span class="fundmeta">PE {pe_txt} · PB {_txt(f.get("pb"), 2)}'
+                     f' · ROE {_txt(f.get("roe"), 1, "%")}</span>'
+                     f'<span class="fundmeta">营收 {_txt(f.get("rev_yoy"), 1, "%")}'
+                     f' · 净利 {_txt(f.get("profit_yoy"), 1, "%")}</span>')
+        lh = s.get("lhb")
+        if lh:
+            lhb_html = (f'<b class="{"up" if lh["net_buy"] >= 0 else "down"}">'
+                        f'{lh["net_buy"]/1e8:+.2f}亿</b>'
+                        f'<span class="fundmeta">{esc((lh.get("reason") or "")[:18])}</span>')
+        else:
+            lhb_html = '<span class="muted">—</span>'
         tags = "".join(f'<span class="tag risk">{esc(t)}</span>' for t in s["risk_tags"])
         if s["resonance"] == 4:
             tags = '<span class="tag star">四维共振</span>' + tags
@@ -400,14 +503,56 @@ def render_html(payload, top, cfg):
           <td class="num">{s['main_inflow']/1e8:.1f}</td>
           <td class="num">{s['volume_ratio']:.2f}</td>
           <td class="num">{s['turnover']:.1f}%</td>
+          <td class="fundcell">{fund_html}</td>
+          <td class="lhbcell">{lhb_html}</td>
           <td class="tags">{tags}</td>
         </tr>"""
+
+    lhb_date = payload.get("lhb_date") or ""
+    fund_rows = ""
+    for s in top[:10]:
+        f = s.get("fund") or {}
+        pe = f.get("pe")
+        pe_txt = "亏损" if (pe is not None and pe <= 0) else _txt(pe, 1)
+        fund_rows += f"""<tr>
+          <td>{esc(s['name'])}<span class="code">{esc(s['code'])}</span></td>
+          <td><b class="g{esc(s['fund_grade'])}">{esc(s['fund_grade'])}</b></td>
+          <td class="num">{pe_txt}</td>
+          <td class="num">{_txt(f.get('pb'), 2)}</td>
+          <td class="num">{_txt(f.get('roe'), 1, '%')}</td>
+          <td class="num">{_txt(f.get('rev_yoy'), 1, '%')}</td>
+          <td class="num">{_txt(f.get('profit_yoy'), 1, '%')}</td>
+          <td class="num">{_txt(f.get('gross_margin'), 1, '%')}</td>
+        </tr>"""
+
+    lhb_rows = ""
+    for i, x in enumerate(payload.get("lhb_top") or [], 1):
+        badge = '<span class="tag pick">入选</span>' if x.get("picked") else ""
+        lhb_rows += f"""<div class="lhbrow">
+          <span class="lhbrank">{i}</span>
+          <span class="lhbname">{esc(x['name'])}{badge}</span>
+          <span class="lhbnet {'up' if x['net_buy']>=0 else 'down'}">{x['net_buy']/1e8:+.2f}亿</span>
+          <span class="lhbreason" title="{esc(x['reason'])}">{esc((x['reason'] or '')[:26])}</span>
+        </div>"""
+    if not lhb_rows:
+        lhb_rows = '<div class="foot">暂无龙虎榜数据（盘后更新）</div>'
 
     cards = ""
     for i, s in enumerate(top[:8], 1):
         sc = s["scores"]
         reason = "".join(f"<li>{esc(x)}</li>" for x in s["reasons"])
         risks = "、".join(s["risk_tags"]) if s["risk_tags"] else "无明显短期风险信号"
+        f = s.get("fund") or {}
+        pe = f.get("pe")
+        pe_txt = "亏损" if (pe is not None and pe <= 0) else _txt(pe, 1)
+        fundline = (f'<div class="fundline"><b class="g{esc(s["fund_grade"])}">基本面 {esc(s["fund_grade"])}</b> '
+                    f'PE {pe_txt} · PB {_txt(f.get("pb"), 2)} · ROE {_txt(f.get("roe"), 1, "%")} '
+                    f'｜ 营收 {_txt(f.get("rev_yoy"), 1, "%")} · 净利 {_txt(f.get("profit_yoy"), 1, "%")}')
+        lh = s.get("lhb")
+        if lh:
+            fundline += (f'<br>龙虎榜净买 <b class="{"up" if lh["net_buy"] >= 0 else "down"}">'
+                         f'{lh["net_buy"]/1e8:+.2f}亿</b> · {esc((lh.get("reason") or "")[:30])}')
+        fundline += "</div>"
         cards += f"""<div class="card">
           <div class="cardhead"><span class="rankbadge">{i}</span>
             <div><b>{esc(s['name'])}</b><span class="code">{esc(s['code'])} · {esc(s['industry_name'])}</span></div>
@@ -419,6 +564,7 @@ def render_html(payload, top, cfg):
             <div><span>启动</span>{score_bar(sc['ignition'],'#f5a524')}<em>{sc['ignition']:.0f}</em></div>
           </div>
           <ul class="reasons">{reason}</ul>
+          {fundline}
           <div class="riskline">风险：{esc(risks)}</div>
         </div>"""
 
@@ -476,6 +622,25 @@ tr:hover td{{background:rgba(96,165,250,.05)}}
 .tag{{display:inline-block;padding:2px 7px;border-radius:6px;font-size:11px;margin:2px 2px 2px 0;white-space:nowrap}}
 .tag.risk{{background:rgba(245,165,36,.12);color:var(--amber)}}
 .tag.star{{background:rgba(34,211,166,.16);color:var(--green)}}
+.fundcell,.lhbcell{{font-size:11px;line-height:1.55}}
+.fundcell{{white-space:nowrap}}
+.fundcell>b{{display:inline-block;padding:1px 6px;border-radius:5px;background:#1b2434;margin-right:4px}}
+.fundmeta{{display:block;color:var(--muted);font-size:10.5px;margin-top:1px;white-space:nowrap}}
+.lhbcell{{max-width:160px;white-space:normal}} .lhbcell>b{{font-size:12.5px}}
+.muted{{color:var(--muted)}}
+.gA{{color:#22d3a6}} .gB{{color:#60a5fa}} .gC{{color:#f5a524}} .gD{{color:#ff5c7a}}
+.mini td,.mini th{{padding:8px 6px;font-size:12px}}
+.lhbrow{{display:flex;align-items:center;gap:8px;padding:9px 0;
+border-bottom:1px solid rgba(34,44,63,.55);font-size:12.5px}}
+.lhbrank{{width:18px;color:var(--muted);font-variant-numeric:tabular-nums}}
+.lhbname{{width:92px;display:flex;align-items:center;gap:4px}}
+.lhbnet{{width:64px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}
+.lhbreason{{flex:1;color:var(--muted);font-size:11px;overflow:hidden;
+text-overflow:ellipsis;white-space:nowrap}}
+.tag.pick{{background:rgba(34,211,166,.16);color:var(--green);font-size:10px;padding:1px 5px}}
+.fundline{{margin-top:9px;padding:8px 10px;background:#141c2b;border:1px solid var(--line);
+border-radius:8px;font-size:11.5px;line-height:1.75;color:#c3ccdd}}
+.fundline b{{font-weight:700}}
 .cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}}
 .card{{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:16px}}
 .cardhead{{display:flex;align-items:center;gap:12px;margin-bottom:12px}}
@@ -510,6 +675,10 @@ svg text{{fill:var(--muted);font-size:11px}}
     <em>入池 {st['filtered']} · 精算 {st['candidates']} · 入选 {len(top)}</em></div>
   <div class="idx"><span>四维共振</span><b class="up">{st.get('resonance', 0)}</b>
     <em>行业 / 资金 / 位置 / 启动 均 ≥ 60</em></div>
+  <div class="idx"><span>龙虎榜上榜</span><b class="{'up' if st.get('lhb_count') else ''}">{st.get('lhb_count', 0)}</b>
+    <em>最近交易日 {esc(payload.get('lhb_date') or '—')}</em></div>
+  <div class="idx"><span>基本面 A/B</span><b class="up">{st.get('fund_ab', 0)}</b>
+    <em>入榜标的 · 最新报告期</em></div>
 </div>
 
 <div class="two">
@@ -522,20 +691,40 @@ svg text{{fill:var(--muted);font-size:11px}}
 <div class="panel"><h2>核心榜单 TOP{len(top)}</h2>
 <div style="overflow:auto;max-height:640px"><table>
 <thead><tr><th>#</th><th>股票</th><th>行业</th><th>现价</th><th>涨幅</th><th>综合</th>
-<th>行业</th><th>资金</th><th>位置</th><th>启动</th><th>主力(亿)</th><th>量比</th><th>换手</th><th>标签</th></tr></thead>
+<th>行业</th><th>资金</th><th>位置</th><th>启动</th><th>主力(亿)</th><th>量比</th><th>换手</th>
+<th>基本面</th><th>龙虎榜</th><th>标签</th></tr></thead>
 <tbody>{rows}</tbody></table></div></div>
+
+<div class="two">
+  <div class="panel"><h2>入选标的基本面</h2>
+    <div style="overflow:auto"><table class="mini">
+    <thead><tr><th>股票</th><th>评级</th><th>PE</th><th>PB</th><th>ROE</th>
+    <th>营收同比</th><th>净利同比</th><th>毛利率</th></tr></thead>
+    <tbody>{fund_rows}</tbody></table></div>
+    <div class="foot">PE 为动态市盈率；评级仅作基本面校验，不改变四维评分。数据来自东方财富最新报告期。</div>
+  </div>
+  <div class="panel"><h2>龙虎榜资金 TOP 10{(' · ' + esc(lhb_date)) if lhb_date else ''}</h2>{lhb_rows}
+    <div class="foot">龙虎榜为最近交易日盘后数据；盘中当日榜单尚未发布时显示上一交易日。
+    「入选」表示同时在本次四维榜单中。</div>
+  </div>
+</div>
 
 <div class="panel"><h2>重点标的解读</h2><div class="cards">{cards}</div></div>
 
 <div class="panel"><h2>方法与口径</h2>
 <div class="foot">
-<b>行业景气</b>：新浪行业今日平均涨幅、成分股上涨占比、行业内正流入个股主力资金合计的横截面分位。<br>
+<b>行业景气</b>：申万二级行业（腾讯/东财）今日平均涨幅、成分股上涨占比、行业内正流入个股主力资金合计的横截面分位。<br>
 <b>资金强度</b>：主力净额 / 自由流通市值、量比、换手健康度、成交额放大、净流入规模。<br>
 <b>位置</b>：60 日价格分位、偏离 60 日线、20 日涨幅、距 60 日高点，偏好「底部抬升但未炒高」。<br>
 <b>启动</b>：当日涨幅、量比、20/60 日平台突破、均线金叉、MACD 翻红、收盘位置。<br>
 <b>硬门槛</b>：主力净流入 &gt; 0、站上 20 日线、60 日分位 ≤ {cfg['scan']['max_pct60']:.0%}、
 偏离 60 日线 ≤ {cfg['scan']['max_dist_ma60']:.0%}、20 日涨幅 ≤ {cfg['scan']['max_ret20']:.0%}；
 剔除 ST/退市/次新/北交所与涨停附近标的。<br>
+<b>基本面</b>：PE(动)、PB、ROE、营收/净利同比、毛利率、总市值，来自东方财富最新报告期；
+仅作校验，不改变四维评分。<br>
+<b>龙虎榜</b>：最近交易日上榜个股的净买入与上榜原因，盘后更新；当日盘中未发布时显示上一交易日。<br>
+<b>基本面评级</b>：A＝ROE≥15% 且净利增速≥15%；B＝ROE≥8% 且净利正增长；
+D＝亏损或净利下滑≥30%；其余为 C。<br>
 <b>说明</b>：本报告为量化初筛结果，不构成投资建议；盘中数据为实时快照，收盘后复跑更稳定。
 </div></div>
 </div></body></html>"""

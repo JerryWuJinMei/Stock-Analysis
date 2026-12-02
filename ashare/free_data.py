@@ -4,8 +4,10 @@ import math
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 import pandas as pd
 
@@ -295,3 +297,133 @@ def batch_fund_flow(codes, workers=10):
         for code, val in zip(codes, ex.map(sina_fund_flow, codes)):
             out[code] = val
     return out
+
+
+# ---------------------------------------------------------------- 基本面
+_EM_FIELDS = "f12,f14,f9,f23,f37,f41,f46,f49,f20,f21"
+
+
+def _em_secid(code):
+    return ("1." if str(code).startswith(("6", "9")) else "0.") + str(code)
+
+
+def _em_ulist(secids):
+    url = ("https://push2.eastmoney.com/api/qt/ulist.np/get?fltt=2&invt=2"
+           "&ut=fa5fd1943c7b386f172d6893dbfba10b"
+           f"&fields={_EM_FIELDS}&secids={','.join(secids)}")
+    d = json.loads(http_get(url, timeout=20, retries=3))
+    return (d.get("data") or {}).get("diff") or []
+
+
+def _parse_fund_row(r):
+    return {
+        "pe": _num(r.get("f9")),
+        "pb": _num(r.get("f23")),
+        "roe": _num(r.get("f37")),
+        "rev_yoy": _num(r.get("f41")),
+        "profit_yoy": _num(r.get("f46")),
+        "gross_margin": _num(r.get("f49")),
+        "mktcap": _num(r.get("f20")),
+        "float_mcap": _num(r.get("f21")),
+    }
+
+
+def eastmoney_fundamentals(codes, workers=4):
+    """指定股票的基本面快照：PE(动)/PB/ROE/营收同比/净利同比/毛利率/市值。
+    用批量行情接口，按日缓存并增量补齐，不抓全市场。"""
+    cache_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    path = os.path.join(cache_dir, "em_fundamentals.json")
+    today = date.today().strftime("%Y-%m-%d")
+    cached = {}
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            if data.get("date") == today:
+                cached = data.get("map") or {}
+        except Exception:
+            pass
+
+    codes = [str(c) for c in dict.fromkeys(codes)]
+    need = [c for c in codes if c not in cached]
+    if need:
+        chunks = [need[i:i + 50] for i in range(0, len(need), 50)]
+
+        def fetch(chunk):
+            try:
+                return _em_ulist([_em_secid(c) for c in chunk])
+            except Exception:
+                return []
+
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for diff in ex.map(fetch, chunks):
+                for r in diff:
+                    code = str(r.get("f12") or "")
+                    if code:
+                        cached[code] = _parse_fund_row(r)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"date": today, "map": cached}, f, ensure_ascii=False)
+
+    return {c: cached.get(c) for c in codes}
+
+
+def _num(v):
+    """保留 None，区分「无数据」与 0。"""
+    try:
+        if v in (None, "", "-", "--"):
+            return None
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+# ---------------------------------------------------------------- 龙虎榜
+def eastmoney_dragon_tiger(max_back=7):
+    """最近一个有数据的交易日龙虎榜，返回 (日期, {code: 明细})。"""
+    for offset in range(max_back):
+        ds = (date.today() - timedelta(days=offset)).strftime("%Y-%m-%d")
+        flt = urllib.parse.quote(f"(TRADE_DATE='{ds}')")
+        url = ("https://datacenter-web.eastmoney.com/api/data/v1/get?"
+               "reportName=RPT_DAILYBILLBOARD_DETAILSNEW&columns=ALL"
+               f"&pageNumber=1&pageSize=500&sortColumns=BILLBOARD_NET_AMT"
+               f"&sortTypes=-1&source=WEB&client=WEB&filter={flt}")
+        try:
+            d = json.loads(http_get(url, timeout=20, retries=2))
+        except Exception:
+            continue
+        rows = (d.get("result") or {}).get("data") or []
+        if not rows:
+            continue
+
+        out = {}
+        for r in rows:
+            code = str(r.get("SECURITY_CODE") or "")
+            if not code:
+                continue
+            net = _num(r.get("BILLBOARD_NET_AMT")) or 0.0
+            item = out.get(code)
+            if item is None:
+                item = out[code] = {
+                    "code": code,
+                    "name": str(r.get("SECURITY_NAME_ABBR") or ""),
+                    "net_buy": net,
+                    "buy": _num(r.get("BILLBOARD_BUY_AMT")) or 0.0,
+                    "sell": _num(r.get("BILLBOARD_SELL_AMT")) or 0.0,
+                    "chg": _num(r.get("CHANGE_RATE")) or 0.0,
+                    "turnover": _num(r.get("TURNOVER_RATE")) or 0.0,
+                    "reason": "",
+                    "reasons": set(),
+                }
+            if abs(net) > abs(item["net_buy"]):
+                item["net_buy"] = net
+                item["buy"] = _num(r.get("BILLBOARD_BUY_AMT")) or item["buy"]
+                item["sell"] = _num(r.get("BILLBOARD_SELL_AMT")) or item["sell"]
+            reason = str(r.get("EXPLANATION") or "").strip()
+            if reason:
+                item["reasons"].add(reason)
+        for item in out.values():
+            item["reason"] = "；".join(sorted(item["reasons"]))
+            item.pop("reasons", None)
+        return ds, out
+    return "", {}
