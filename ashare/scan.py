@@ -264,9 +264,6 @@ def run(args):
         s["reasons"] = factors.reasons_text(s)
         s["resonance"] = sum(1 for k in ("industry", "capital", "position", "ignition")
                              if s["scores"][k] >= 60)
-    top_n = args.top or cfg["output"]["top_n"]
-    top = scored[:top_n]
-    print(f"  四维共振（4 项≥60）{sum(1 for s in scored if s['resonance']==4)} 只")
 
     print("[5.5/6] 基本面与龙虎榜 ...")
     fund_map = {}
@@ -282,6 +279,8 @@ def run(args):
     except Exception as exc:
         print(f"  龙虎榜不可用：{exc}")
 
+    fcfg = cfg.get("fundamentals", {})
+    bonus_map = fcfg.get("bonus", {})
     for s in scored:
         f = fund_map.get(s["code"])
         if not f:
@@ -289,6 +288,20 @@ def run(args):
         s["fund"] = f
         s["fund_grade"], s["fund_tags"] = classify_fund(f)
         s["lhb"] = lhb_map.get(s["code"])
+
+        base = s["scores"]["composite"]
+        adj = float(bonus_map.get(s["fund_grade"], 0)) if fcfg.get("enable", True) else 0.0
+        s["fund_adjust"] = round(adj, 1)
+        s["scores"]["composite_base"] = base
+        s["scores"]["composite"] = round(max(0.0, min(100.0, base + adj)), 1)
+    scored.sort(key=lambda x: x["scores"]["composite"], reverse=True)
+
+    top_n = args.top or cfg["output"]["top_n"]
+    top = scored[:top_n]
+    print(f"  四维共振（4 项≥60）{sum(1 for s in scored if s['resonance']==4)} 只")
+    print(f"  基本面加减分：A {sum(1 for s in scored if s['fund_grade']=='A')} / "
+          f"B {sum(1 for s in scored if s['fund_grade']=='B')} / "
+          f"D {sum(1 for s in scored if s['fund_grade']=='D')}，已重排")
 
     lhb_top = sorted(lhb_map.values(), key=lambda x: x["net_buy"], reverse=True)[:10]
     pick_codes = {s["code"] for s in top}
@@ -379,7 +392,7 @@ def classify_fund(f):
         grade = "D"
     elif (roe or 0) >= 15 and (profit or 0) >= 15 and pe and 0 < pe <= 50:
         grade = "A"
-    elif (roe or 0) >= 8 and (profit or 0) >= 0 and pe and pe > 0:
+    elif (roe or 0) >= 8 and (profit or 0) >= 0 and pe and 0 < pe <= 80:
         grade = "B"
     elif profit is not None and profit <= -30:
         grade = "D"
@@ -396,6 +409,8 @@ def write_csv(rows, path):
         ("现价", lambda i, s: f"{s['price']:.2f}"),
         ("涨幅%", lambda i, s: f"{s['chg']:.2f}"),
         ("综合分", lambda i, s: f"{s['scores']['composite']:.1f}"),
+        ("原始综合分", lambda i, s: f"{s['scores'].get('composite_base', s['scores']['composite']):.1f}"),
+        ("基本面加减分", lambda i, s: f"{s.get('fund_adjust', 0):+.1f}"),
         ("行业分", lambda i, s: f"{s['scores']['industry']:.1f}"),
         ("资金分", lambda i, s: f"{s['scores']['capital']:.1f}"),
         ("位置分", lambda i, s: f"{s['scores']['position']:.1f}"),
@@ -488,13 +503,16 @@ def render_html(payload, top, cfg):
         tags = "".join(f'<span class="tag risk">{esc(t)}</span>' for t in s["risk_tags"])
         if s["resonance"] == 4:
             tags = '<span class="tag star">四维共振</span>' + tags
+        adj = s.get("fund_adjust", 0)
+        adj_html = (f'<span class="adj {"up" if adj > 0 else "down"}">{adj:+.1f}</span>'
+                    if adj else "")
         rows += f"""<tr>
           <td class="rank">{i}</td>
           <td class="stock"><b>{esc(s['name'])}</b><span>{esc(s['code'])}</span></td>
           <td class="ind">{esc(s['industry_name'])}</td>
           <td class="num">{s['price']:.2f}</td>
           <td class="num {'up' if s['chg']>=0 else 'down'}">{s['chg']:+.2f}%</td>
-          <td class="scorecell"><b>{sc['composite']:.1f}</b>
+          <td class="scorecell"><b>{sc['composite']:.1f}</b>{adj_html}
             {score_bar(sc['composite'], 'linear-gradient(90deg,#22d3a6,#5eead4)')}</td>
           <td class="num sm">{sc['industry']:.0f}</td>
           <td class="num sm">{sc['capital']:.0f}</td>
@@ -545,7 +563,12 @@ def render_html(payload, top, cfg):
         f = s.get("fund") or {}
         pe = f.get("pe")
         pe_txt = "亏损" if (pe is not None and pe <= 0) else _txt(pe, 1)
-        fundline = (f'<div class="fundline"><b class="g{esc(s["fund_grade"])}">基本面 {esc(s["fund_grade"])}</b> '
+        adj = s.get("fund_adjust", 0)
+        base = s["scores"].get("composite_base", s["scores"]["composite"])
+        adj_txt = (f'<span class="{"up" if adj > 0 else "down"}"> {adj:+.1f}分</span>'
+                   if adj else "")
+        fundline = (f'<div class="fundline"><b class="g{esc(s["fund_grade"])}">基本面 {esc(s["fund_grade"])}</b>'
+                    f'{adj_txt} <span class="muted">基础 {base:.1f}</span> '
                     f'PE {pe_txt} · PB {_txt(f.get("pb"), 2)} · ROE {_txt(f.get("roe"), 1, "%")} '
                     f'｜ 营收 {_txt(f.get("rev_yoy"), 1, "%")} · 净利 {_txt(f.get("profit_yoy"), 1, "%")}')
         lh = s.get("lhb")
@@ -625,6 +648,7 @@ tr:hover td{{background:rgba(96,165,250,.05)}}
 .fundcell,.lhbcell{{font-size:11px;line-height:1.55}}
 .fundcell{{white-space:nowrap}}
 .fundcell>b{{display:inline-block;padding:1px 6px;border-radius:5px;background:#1b2434;margin-right:4px}}
+.adj{{font-size:11px;font-weight:600;margin-left:4px;vertical-align:middle}}
 .fundmeta{{display:block;color:var(--muted);font-size:10.5px;margin-top:1px;white-space:nowrap}}
 .lhbcell{{max-width:160px;white-space:normal}} .lhbcell>b{{font-size:12.5px}}
 .muted{{color:var(--muted)}}
@@ -664,7 +688,7 @@ svg text{{fill:var(--muted);font-size:11px}}
 </style></head><body><div class="wrap">
 <header>
   <h1>A股四维扫描 · 低位启动 × 主力进场
-    <small>行业景气 · 资金强度 · 位置 · 启动信号 ｜ {esc(now)}</small></h1>
+    <small>行业景气 · 资金强度 · 位置 · 启动信号 · 基本面加减分 ｜ {esc(now)}</small></h1>
   <div class="badge {level_class}">市场状态：{esc(m['level'])} · {esc(m['text'])}</div>
 </header>
 
@@ -701,7 +725,7 @@ svg text{{fill:var(--muted);font-size:11px}}
     <thead><tr><th>股票</th><th>评级</th><th>PE</th><th>PB</th><th>ROE</th>
     <th>营收同比</th><th>净利同比</th><th>毛利率</th></tr></thead>
     <tbody>{fund_rows}</tbody></table></div>
-    <div class="foot">PE 为动态市盈率；评级仅作基本面校验，不改变四维评分。数据来自东方财富最新报告期。</div>
+    <div class="foot">PE 为动态市盈率；评级参与综合分加减（A +3 / B +1.5 / C 0 / D −5），不改四维明细。数据来自东方财富最新报告期。</div>
   </div>
   <div class="panel"><h2>龙虎榜资金 TOP 10{(' · ' + esc(lhb_date)) if lhb_date else ''}</h2>{lhb_rows}
     <div class="foot">龙虎榜为最近交易日盘后数据；盘中当日榜单尚未发布时显示上一交易日。
@@ -721,10 +745,13 @@ svg text{{fill:var(--muted);font-size:11px}}
 偏离 60 日线 ≤ {cfg['scan']['max_dist_ma60']:.0%}、20 日涨幅 ≤ {cfg['scan']['max_ret20']:.0%}；
 剔除 ST/退市/次新/北交所与涨停附近标的。<br>
 <b>基本面</b>：PE(动)、PB、ROE、营收/净利同比、毛利率、总市值，来自东方财富最新报告期；
-仅作校验，不改变四维评分。<br>
+评级用于综合分加减，不改四维明细。<br>
 <b>龙虎榜</b>：最近交易日上榜个股的净买入与上榜原因，盘后更新；当日盘中未发布时显示上一交易日。<br>
-<b>基本面评级</b>：A＝ROE≥15% 且净利增速≥15%；B＝ROE≥8% 且净利正增长；
+<b>基本面评级</b>：A＝ROE≥15% 且净利增速≥15% 且 0&lt;PE≤50；
+B＝ROE≥8% 且净利正增长 且 0&lt;PE≤80；
 D＝亏损或净利下滑≥30%；其余为 C。<br>
+<b>综合分</b>：四维加权分 + 基本面加减分；A +3.0、B +1.5、C 0、D −5.0，
+可在 config.py 的 <code>fundamentals.bonus</code> 调整或关闭。<br>
 <b>说明</b>：本报告为量化初筛结果，不构成投资建议；盘中数据为实时快照，收盘后复跑更稳定。
 </div></div>
 </div></body></html>"""
